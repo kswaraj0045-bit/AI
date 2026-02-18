@@ -1,0 +1,7 @@
+{
+  "name": "CareBot: Hospital Patient Companion",
+  "description": "A compassionate AI assistant for hospital patients, providing medication info, symptom tracking, hospital wayfinding, and emotional support with real-time voice interaction.",
+  "requestFramePermissions": [
+    "microphone"
+  ]
+}
