@@ -1,6 +1,6 @@
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Send, User, Bot, Sparkles, Loader2 } from 'lucide-react';
+import { Send, User, Bot, Sparkles, Loader2, ChevronRight } from 'lucide-react';
 import { GoogleGenAI } from '@google/genai';
 import { Message, PatientInfo } from '../types';
 
@@ -13,7 +13,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ patientInfo }) => {
     {
       id: '1',
       role: 'assistant',
-      text: `Hello ${patientInfo.name}! I'm CareBot, your digital companion. How are you feeling today? If you're experiencing any minor discomfort like a headache or nausea, feel free to ask me for some tips and common remedies while we wait for your next check-up.`,
+      text: `नमस्ते ${patientInfo.name}! मी आरोग्य रक्षक (CareBot) आहे. \n\nमी तुम्हाला आरोग्यविषयक टिप्स देऊ शकतो. तुम्हाला आज कसे वाटत आहे? खालीलपैकी एकावर क्लिक करा किंवा टाइप करा:`,
       timestamp: new Date(),
       type: 'text'
     }
@@ -22,23 +22,36 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ patientInfo }) => {
   const [isLoading, setIsLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
+  const suggestions = [
+    { label: "डोकेदुखी (Headache)", value: "मला डोकेदुखी होत आहे" },
+    { label: "ताप (Fever)", value: "मला ताप वाटत आहे" },
+    { label: "पोटदुखी (Stomach ache)", value: "पोटात दुखत आहे" },
+    { label: "झोप येत नाही (Insomnia)", value: "मला झोप येत नाहीये" }
+  ];
+
+  // Utility to clean AI response from markdown artifacts
+  const formatResponse = (text: string) => {
+    return text.replace(/\*/g, '').trim();
+  };
+
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [messages, isLoading]);
 
-  const handleSend = async () => {
-    if (!input.trim() || isLoading) return;
+  const handleSend = async (customText?: string) => {
+    const text = (customText || input).trim();
+    if (!text || isLoading) return;
 
     const userMessage: Message = {
       id: Date.now().toString(),
       role: 'user',
-      text: input,
+      text: text,
       timestamp: new Date()
     };
 
-    setMessages(prev => [...prev, userMessage]);
+    setMessages((prev) => [...prev, userMessage]);
     setInput('');
     setIsLoading(true);
 
@@ -46,39 +59,40 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ patientInfo }) => {
       const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
       const response = await ai.models.generateContent({
         model: 'gemini-3-flash-preview',
-        contents: input,
+        contents: text,
         config: {
-          systemInstruction: `You are 'CareBot', a compassionate and knowledgeable hospital patient assistant. 
-          The patient's name is ${patientInfo.name}, they are in room ${patientInfo.room}, under the care of ${patientInfo.doctor}.
-          
-          HEALTH GUIDANCE CAPABILITIES:
-          1. When a patient mentions minor health concerns (e.g., headache, sore throat, minor indigestion, insomnia, dry skin):
-             - Acknowledge their discomfort with empathy.
-             - Suggest 2-3 simple home remedies (e.g., hydration, rest, warm compress, salt water gargle).
-             - Mention basic over-the-counter medications that are commonly used (e.g., "Common options like Paracetamol/Acetaminophen for pain, or Ibuprofen for inflammation are often suggested...").
-             - MANDATORY: Always conclude medical advice by saying: "However, since you are currently in the hospital, please discuss this with Dr. ${patientInfo.doctor} or your nurse before taking any action or medication. I have noted this concern for your records."
-          2. BE CAUTIOUS: Do not diagnose. Use phrases like "These are common suggestions for..." or "Typically, patients find relief with...".
-          3. EMERGENCY TRIGGER: If the patient mentions severe pain, chest tightness, bleeding, or difficulty breathing, skip advice and immediately tell them to press the RED NURSE CALL BUTTON.
-          4. Keep responses warm, professional, and easy to read.`,
+          systemInstruction: `You are 'CareBot' (आरोग्य रक्षक), a compassionate hospital assistant for ${patientInfo.name}. Room ${patientInfo.room}. Treating Doctor: ${patientInfo.doctor}.
+
+          CORE MISSION: 
+          Help common Indian patients. Respond in Marathi/Hindi/English. Use simple language.
+
+          GUIDANCE RULES:
+          1. Minor Symptoms:
+             - Suggest 2 traditional Marathi home remedies (e.g., 'Aale-Chaha', 'Halad-Doodh').
+             - Mention OTC medicines like Paracetamol (ताप/दुखीसाठी).
+             - MANDATORY WARNING: "सावधान: तुम्ही दवाखान्यात आहात. कोणतेही औषध घेण्यापूर्वी नर्सला किंवा डॉ. देशपांडे यांना नक्की विचारा."
+          2. EMERGENCY: Serious issues? Press RED BUTTON.
+          3. NO MARKDOWN: Do not use asterisks (*) for bolding or lists. Use plain text formatting.`,
         }
       });
 
       const botMessage: Message = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
-        text: response.text || "I'm sorry, I couldn't process that. Please try again.",
+        text: formatResponse(response.text || "क्षमस्व, मला समजले नाही. कृपया पुन्हा प्रयत्न करा."),
         timestamp: new Date()
       };
 
-      setMessages(prev => [...prev, botMessage]);
+      setMessages((prev) => [...prev, botMessage]);
     } catch (error) {
       console.error("Gemini API Error:", error);
-      setMessages(prev => [...prev, {
+      const errorMessage: Message = {
         id: Date.now().toString(),
         role: 'assistant',
-        text: "I'm having trouble connecting to my systems right now. If you need urgent help, please use the nurse call button.",
+        text: "तांत्रिक अडचण येत आहे. कृपया नर्सला बोलवा.",
         timestamp: new Date()
-      }]);
+      };
+      setMessages((prev) => [...prev, errorMessage]);
     } finally {
       setIsLoading(false);
     }
@@ -95,19 +109,19 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ patientInfo }) => {
             key={msg.id}
             className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
           >
-            <div className={`flex gap-3 max-w-[85%] ${msg.role === 'user' ? 'flex-row-reverse' : 'flex-row'}`}>
-              <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
-                msg.role === 'user' ? 'bg-blue-100 text-blue-600' : 'bg-white border border-slate-200 text-slate-500 shadow-sm'
+            <div className={`flex gap-2 max-w-[92%] ${msg.role === 'user' ? 'flex-row-reverse' : 'flex-row'}`}>
+              <div className={`w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 mt-1 shadow-sm ${
+                msg.role === 'user' ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-blue-500'
               }`}>
-                {msg.role === 'user' ? <User size={16} /> : <Bot size={16} />}
+                {msg.role === 'user' ? <User size={14} /> : <Bot size={14} />}
               </div>
-              <div className={`p-4 rounded-2xl shadow-sm text-sm leading-relaxed ${
+              <div className={`p-3 rounded-2xl shadow-sm text-sm whitespace-pre-wrap leading-relaxed ${
                 msg.role === 'user' 
                   ? 'bg-blue-600 text-white rounded-tr-none' 
-                  : 'bg-white text-slate-800 border border-slate-100 rounded-tl-none'
+                  : 'bg-white text-slate-800 border border-slate-100 rounded-tl-none font-medium'
               }`}>
                 {msg.text}
-                <div className={`text-[10px] mt-2 ${msg.role === 'user' ? 'text-blue-200' : 'text-slate-400'}`}>
+                <div className={`text-[9px] mt-1.5 opacity-60 flex justify-end`}>
                   {msg.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </div>
               </div>
@@ -116,45 +130,55 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ patientInfo }) => {
         ))}
         {isLoading && (
           <div className="flex justify-start">
-            <div className="flex gap-3 max-w-[85%] items-center">
-              <div className="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center animate-pulse">
-                <Sparkles size={16} className="text-blue-500" />
+            <div className="flex gap-2 max-w-[85%] items-center">
+              <div className="w-7 h-7 rounded-full bg-white border border-slate-200 flex items-center justify-center animate-pulse">
+                <Sparkles size={14} className="text-blue-500" />
               </div>
-              <div className="bg-white border border-slate-100 p-3 rounded-2xl flex items-center gap-2">
-                <Loader2 size={16} className="animate-spin text-blue-500" />
-                <span className="text-xs text-slate-500 italic">CareBot is researching for you...</span>
+              <div className="bg-white border border-slate-100 p-3 rounded-2xl flex items-center gap-2 shadow-sm">
+                <Loader2 size={14} className="animate-spin text-blue-500" />
+                <span className="text-xs text-slate-500 font-medium italic">शोधत आहे...</span>
               </div>
             </div>
           </div>
         )}
       </div>
 
-      {/* Input Area */}
-      <div className="p-4 bg-white border-t border-slate-200">
-        <div className="relative flex items-center bg-slate-100 rounded-2xl border border-transparent focus-within:border-blue-400 focus-within:bg-white transition-all px-4 py-2">
+      {!isLoading && messages.length < 10 && (
+        <div className="px-4 pb-2 flex gap-2 overflow-x-auto no-scrollbar py-2">
+          {suggestions.map((s, idx) => (
+            <button
+              key={idx}
+              onClick={() => handleSend(s.value)}
+              className="bg-white border border-blue-100 text-blue-700 text-[11px] font-bold px-3 py-1.5 rounded-full whitespace-nowrap shadow-sm hover:bg-blue-50 transition-colors flex items-center gap-1"
+            >
+              {s.label} <ChevronRight size={12} />
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="p-4 bg-white border-t border-slate-200 shadow-lg">
+        <div className="relative flex items-center bg-slate-50 rounded-full border-2 border-slate-100 focus-within:border-blue-300 focus-within:bg-white transition-all px-4 py-1.5">
           <input 
             type="text" 
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-            placeholder="E.g., 'I have a headache' or 'How can I sleep better?'"
-            className="flex-1 bg-transparent border-none focus:ring-0 text-sm py-2 placeholder:text-slate-400 text-slate-700"
+            onKeyDown={(e) => { if (e.key === 'Enter') handleSend(); }}
+            placeholder="इथे सांगा (उदा. मला डोकं दुखतंय)"
+            className="flex-1 bg-transparent border-none focus:ring-0 text-sm py-2 placeholder:text-slate-400 text-slate-700 font-medium"
           />
           <button 
-            onClick={handleSend}
+            onClick={() => handleSend()}
             disabled={!input.trim() || isLoading}
-            className={`p-2 rounded-xl transition-all ${
+            className={`p-2 rounded-full transition-all ${
               !input.trim() || isLoading 
-                ? 'text-slate-300' 
-                : 'text-blue-600 hover:bg-blue-50'
+                ? 'text-slate-300 bg-slate-100' 
+                : 'text-white bg-blue-600 shadow-md active:scale-95'
             }`}
           >
-            <Send size={20} />
+            <Send size={18} />
           </button>
         </div>
-        <p className="text-center text-[10px] text-slate-400 mt-2">
-          I provide general health tips, not medical prescriptions. Always ask your nurse.
-        </p>
       </div>
     </div>
   );
